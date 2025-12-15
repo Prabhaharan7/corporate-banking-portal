@@ -1,0 +1,187 @@
+{% extends 'forex/base.html' %}
+{% load tz %}    {# if you want to format dates later #}
+{% block content %}
+<div class="row g-4">
+
+  <!-- Overview cards -->
+  <div class="col-12">
+    <div class="row g-3">
+      <div class="col-md-4">
+        <div class="card h-100 shadow-sm">
+          <div class="card-body">
+            <h6 class="card-subtitle text-muted">Corporate Account Balance</h6>
+            <div class="d-flex align-items-center justify-content-between mt-3">
+              <div>
+                <h3 class="mb-0">₹ 1,250,000.00</h3>
+                <small class="text-muted">Available balance</small>
+              </div>
+              <div class="text-end">
+                <small class="text-success">+2.4% (30d)</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-4">
+        <div class="card h-100 shadow-sm">
+          <div class="card-body">
+            <h6 class="card-subtitle text-muted">Forex Snapshot</h6>
+            <div class="mt-3">
+              <div class="d-flex align-items-baseline">
+                <h4 class="me-2 mb-0">USD/INR</h4>
+                <small class="text-muted">Buy 82.35 • Sell 82.45</small>
+              </div>
+              <small class="text-muted d-block mt-2">Last updated: —</small>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-4">
+        <div class="card h-100 shadow-sm">
+          <div class="card-body">
+            <h6 class="card-subtitle text-muted">Pending Payroll</h6>
+            <div class="mt-3">
+              <h4 class="mb-0">0 Batches</h4>
+              <small class="text-muted">No payroll scheduled</small>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rates table -->
+  <div class="col-lg-8">
+    <div class="card shadow-sm">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Current Forex Rates</h5>
+        <div>
+          <a class="btn btn-sm btn-outline-primary" href="/admin/">Add rate (admin)</a>
+        </div>
+      </div>
+
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Pair</th>
+                <th>Buy</th>
+                <th>Sell</th>
+                <th>Margin %</th>
+                <th>Updated</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {% for r in rates %}
+              <tr>
+                <td><strong>{{ r.pair }}</strong></td>
+                <td>{{ r.buy_rate }}</td>
+                <td>{{ r.sell_rate }}</td>
+                <td>{{ r.margin_percentage }}</td>
+                <td class="text-muted small">{{ r.last_updated }}</td>
+              </tr>
+              {% empty %}
+              <tr>
+                <td colspan="5" class="text-center p-4">
+                  <div>
+                    <p class="mb-2">No rates found. Add some in admin.</p>
+                    <a class="btn btn-primary btn-sm" href="/admin/">Go to Admin</a>
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right column: quick trade simulation -->
+  <div class="col-lg-4">
+    <div class="card shadow-sm">
+      <div class="card-header">
+        <h6 class="mb-0">Simulate Trade</h6>
+      </div>
+
+      <div class="card-body">
+        <form id="tradeForm" class="mb-2">
+          <div class="mb-2">
+            <label class="form-label small">Currency Pair</label>
+            <select class="form-select" id="rateSelect">
+              <option value="">Select</option>
+              {% for r in rates %}
+              <option value="{{ r.id }}" data-buy="{{ r.buy_rate }}" data-sell="{{ r.sell_rate }}" data-margin="{{ r.margin_percentage }}">{{ r.pair }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small">Side</label>
+            <select class="form-select" id="sideSelect">
+              <option value="BUY">Buy</option>
+              <option value="SELL">Sell</option>
+            </select>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small">Amount</label>
+            <input type="number" class="form-control" id="amount" step="0.01" min="0" placeholder="Enter amount">
+          </div>
+
+          <div class="mb-3 small text-muted">
+            <div>Trade value: <strong id="tradeValue">0.00</strong></div>
+            <div>Margin: <strong id="marginVal">0.00</strong></div>
+            <div>Cover amount: <strong id="coverVal">0.00</strong></div>
+          </div>
+
+          <button type="button" id="simulateBtn" class="btn btn-primary w-100">Simulate</button>
+        </form>
+
+        <small class="text-muted">Simulation is client-side. Use Admin to add persistent rates.</small>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const rateSelect = document.getElementById('rateSelect');
+  const sideSelect = document.getElementById('sideSelect');
+  const amountInput = document.getElementById('amount');
+
+  function recalc() {
+    const opt = rateSelect.options[rateSelect.selectedIndex];
+    if (!opt || !amountInput.value) {
+      document.getElementById('tradeValue').innerText = '0.00';
+      document.getElementById('marginVal').innerText = '0.00';
+      document.getElementById('coverVal').innerText = '0.00';
+      return;
+    }
+
+    const buy = parseFloat(opt.getAttribute('data-buy')) || 0;
+    const sell = parseFloat(opt.getAttribute('data-sell')) || 0;
+    const marginPct = parseFloat(opt.getAttribute('data-margin')) || 0;
+    const side = sideSelect.value;
+    const amount = parseFloat(amountInput.value) || 0;
+
+    const rate = side === 'BUY' ? buy : sell;
+    const tradeValue = amount * rate;
+    const margin = tradeValue * (marginPct / 100.0);
+    const cover = tradeValue - margin;
+
+    document.getElementById('tradeValue').innerText = tradeValue.toFixed(2);
+    document.getElementById('marginVal').innerText = margin.toFixed(2);
+    document.getElementById('coverVal').innerText = cover.toFixed(2);
+  }
+
+  document.getElementById('simulateBtn').addEventListener('click', recalc);
+  rateSelect.addEventListener('change', recalc);
+  sideSelect.addEventListener('change', recalc);
+  amountInput.addEventListener('input', recalc);
+</script>
+{% endblock %}
